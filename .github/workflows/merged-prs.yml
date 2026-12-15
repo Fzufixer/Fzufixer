@@ -1,0 +1,82 @@
+name: Update merged PRs
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 2 * * 1'
+  push:
+    paths:
+      - '.github/workflows/merged-prs.yml'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: profile-merged-prs
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Refresh the profile README
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import base64, html, json, os, re, urllib.parse, urllib.request
+
+          owner = os.environ['GITHUB_REPOSITORY_OWNER']
+          repo = os.environ['GITHUB_REPOSITORY']
+          if repo.lower() != f'{owner}/{owner}'.lower():
+              raise SystemExit('Not a profile repository.')
+
+          def api(path, update=None):
+              headers = {'Accept': 'application/vnd.github+json',
+                         'Authorization': 'Bearer ' + os.environ['GH_TOKEN'],
+                         'Content-Type': 'application/json',
+                         'X-GitHub-Api-Version': '2022-11-28'}
+              data = json.dumps(update).encode() if update is not None else None
+              request = urllib.request.Request('https://api.github.com' + path, data=data, headers=headers,
+                                               method='PUT' if update is not None else 'GET')
+              with urllib.request.urlopen(request, timeout=30) as response:
+                  return json.load(response)
+
+          query = f'is:pr is:merged is:public author:{owner} -user:{owner}'
+          search = api('/search/issues?' + urllib.parse.urlencode({
+              'q': query, 'sort': 'updated', 'order': 'desc', 'per_page': 100}))
+          if search['incomplete_results']:
+              raise SystemExit('Search incomplete; leaving README unchanged.')
+          rows = []
+          for item in search['items']:
+              url = item['html_url']
+              match = re.fullmatch(r'https://github\.com/([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)/pull/([0-9]+)', url)
+              merged = item.get('pull_request', {}).get('merged_at')
+              if not match or not merged or item['user']['login'].lower() != owner.lower():
+                  continue
+              upstream, number = match.groups()
+              if upstream.split('/')[0].lower() == owner.lower():
+                  continue
+              title = html.escape(' '.join(item['title'].split()))
+              for char in '|[]@':
+                  title = title.replace(char, f'&#{ord(char)};')
+              rows.append((merged, f'| [{upstream}#{number}]({url}) | {title} | {merged[:10]} |'))
+          if not rows:
+              raise SystemExit('No verified merged PRs; leaving README unchanged.')
+
+          path = f'/repos/{repo}/contents/README.md'
+          readme = api(path)
+          old = base64.b64decode(readme['content']).decode('utf-8')
+          start, end = '<!-- merged-prs:start -->', '<!-- merged-prs:end -->'
+          if old.count(start) != 1 or old.count(end) != 1 or old.index(start) >= old.index(end):
+              raise SystemExit('README markers missing or ambiguous.')
+          lines = ['| Pull request | Change | Merged (UTC) |', '| --- | --- | --- |']
+          lines.extend(row for _, row in sorted(rows, reverse=True)[:20])
+          new = old[:old.index(start) + len(start)] + '\n' + '\n'.join(lines) + '\n' + old[old.index(end):]
+          if new != old:
+              api(path, {'message': 'docs: refresh merged pull requests', 'sha': readme['sha'],
+                         'content': base64.b64encode(new.encode()).decode()})
+          print(f'Rendered {min(len(rows), 20)} verified merged pull requests.')
+          PY
