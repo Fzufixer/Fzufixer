@@ -7,6 +7,7 @@ I work on quantitative finance, financial data, and AI tools.
 <!-- merged-prs:start -->
 | Pull request | Change | Merged (UTC) |
 | --- | --- | --- |
+| [lean-cn-law/lean-cn-law#2828](https://github.com/lean-cn-law/lean-cn-law/pull/2828) | test(norm-verify): 补充历史 JSON 解码反例的进程级退出码回归测试 | 2026-12-18 |
 | [pmorissette/ffn#507](https://github.com/pmorissette/ffn/pull/507) | Fix return table YTD when monthly prices are missing | 2026-12-13 |
 | [pmorissette/bt#740](https://github.com/pmorissette/bt/pull/740) | DOC: Add a backtest example for auditing entry filters | 2026-12-11 |
 | [dgunning/edgartools#2113](https://github.com/dgunning/edgartools/pull/2113) | Preserve quarterly statements across fiscal year-end changes | 2026-12-10 |
