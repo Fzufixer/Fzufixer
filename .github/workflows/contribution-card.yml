@@ -1,0 +1,46 @@
+name: Update open-source contribution card
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 2 * * 1'
+  push:
+    branches: [main]
+    paths:
+      - 'contribution-card/**'
+      - '.github/workflows/contribution-card.yml'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: profile-contribution-card
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: true
+      - name: Generate project-level contribution card
+        env:
+          GITHUB_USERNAME: ${{ github.repository_owner }}
+          GITHUB_TOKEN: ${{ github.token }}
+          AUTO_THEME: 'true'
+          MAX_REPOS: '20'
+          WIDTH: '620'
+          OUTPUT_PATH: './contributions.svg'
+        run: |
+          node contribution-card/index.mjs
+      - name: Commit if card changed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add contributions.svg
+          if ! git diff --staged --quiet; then
+            git commit -m "docs: refresh open-source contribution card"
+            git push
+          fi
